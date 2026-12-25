@@ -1,0 +1,24 @@
+{
+  "name": "ambiyat-terminal",
+  "version": "1.0.0",
+  "description": "Personal mobile Linux workspace with native iPhone keyboard and terminal controls",
+  "scripts": {
+    "start": "node --env-file=.env server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "express": "^5.3.0",
+    "node-pty": "^1.1.0",
+    "ws": "^8.23.4"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}
