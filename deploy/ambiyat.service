@@ -1,1 +1,16 @@
+[Unit]
+Description=Ambiyat personal browser terminal
+After=network.target
 
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/ambiyat-terminal
+EnvironmentFile=/home/ubuntu/ambiyat-terminal/.env
+ExecStart=/usr/bin/node /home/ubuntu/ambiyat-terminal/server.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
