@@ -1,0 +1,96 @@
+name: Deploy Ambiyat
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ambiyat-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Download code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 rsync
+
+      - name: Install and test
+        run: |
+          npm ci
+          node --check server.mjs
+          node --check public/app.js
+          npm test
+
+      - name: Prepare SSH
+        env:
+          SSH_KEY: ${{ secrets.LINODE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.LINODE_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_KEY"
+          test -n "$KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Upload application
+        env:
+          HOST: ${{ secrets.LINODE_HOST }}
+          USER: ${{ secrets.LINODE_USER }}
+        run: |
+          test -n "$HOST"
+          test -n "$USER"
+          rsync -az \
+            -e "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20" \
+            package.json package-lock.json server.mjs public \
+            "$USER@$HOST:/home/ambiyat/ambiyat-terminal/"
+
+      - name: Install dependencies and restart
+        env:
+          HOST: ${{ secrets.LINODE_HOST }}
+          USER: ${{ secrets.LINODE_USER }}
+        run: |
+          ssh -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 \
+            "$USER@$HOST" 'bash -se' <<'REMOTE'
+          cd /home/ambiyat/ambiyat-terminal
+          npm ci --omit=dev
+          sudo -n /usr/bin/systemctl restart ambiyat.service
+          for attempt in 1 2 3 4 5; do
+            if curl --fail --silent --output /dev/null \
+              --max-time 5 \
+              -H 'Host: terminal.rcash.my' \
+              http://127.0.0.1:3000; then
+              echo "Deployment berjaya; backend memberi respons."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend belum memberi respons selepas restart."
+          exit 1
+          REMOTE
+
+      - name: Remove temporary SSH files
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519 ~/.ssh/known_hosts
